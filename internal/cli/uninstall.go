@@ -19,7 +19,7 @@ func newUninstallCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "uninstall",
 		Short: "워크스페이스에서 pylon을 완전히 제거",
-		Long: `현재 워크스페이스에서 pylon을 완전히 제거합니다.
+		Long: `현재 워크스페이스 루트에서만 pylon을 완전히 제거합니다.
 
 제거 대상:
   1. 생성 파일 (.claude/, CLAUDE.md, AGENTS.md)
@@ -60,10 +60,18 @@ func runUninstall(cmd *cobra.Command, args []string) error {
 	removeProjects, _ := cmd.Flags().GetBool("remove-projects")
 	removeBinary, _ := cmd.Flags().GetBool("remove-binary")
 
-	// Find workspace
-	root, err := resolveRoot()
+	// Never promote a child directory to a removal target, even with --force.
+	target, err := workspaceTarget()
 	if err != nil {
 		return err
+	}
+	root, err := config.FindWorkspaceRoot(target)
+	if err != nil {
+		return err
+	}
+
+	if root != target {
+		return fmt.Errorf("하위 경로에서는 제거할 수 없습니다. 워크스페이스 루트(%s)에서 실행하거나 --workspace로 루트를 지정하세요", root)
 	}
 
 	// Build uninstall plan

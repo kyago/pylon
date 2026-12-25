@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,6 +16,9 @@ type ProjectInfo struct {
 	Name string
 	Path string
 }
+
+// ErrNoWorkspace indicates that the entire ancestor search succeeded without a marker.
+var ErrNoWorkspace = errors.New(".pylon/config.yml을 찾지 못했습니다")
 
 // FindWorkspaceRoot walks up from startDir looking for a .pylon/ directory
 // that contains a config.yml file (indicating a workspace root, not a sub-project).
@@ -50,7 +54,7 @@ func FindWorkspaceRoot(startDir string) (string, error) {
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			// Reached filesystem root
-			return "", fmt.Errorf(".pylon/config.yml을 찾지 못했습니다 (%s에서 파일시스템 루트까지 탐색)", startDir)
+			return "", fmt.Errorf("%w (%s에서 파일시스템 루트까지 탐색)", ErrNoWorkspace, startDir)
 		}
 		dir = parent
 	}

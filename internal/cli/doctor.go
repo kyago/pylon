@@ -49,6 +49,7 @@ func newDoctorCmd() *cobra.Command {
 		Use:   "doctor",
 		Short: "필수 도구 확인과 워크스페이스 생성 파일 갱신",
 		Long: `필수 도구가 설치되어 있는지 확인하고 워크스페이스의 생성 파일을 갱신합니다.
+파일 변경 없이 루트와 현재 프로젝트만 확인하려면 pylon status를 사용하세요.
 
 pylon 소유인 .pylon/builtin/(커맨드, 매뉴얼)도 이 바이너리에 담긴
 버전으로 되돌립니다. .pylon/agents/, .pylon/skills/, .pylon/commands/의 사용자 리소스는 건드리지

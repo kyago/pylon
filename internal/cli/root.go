@@ -54,6 +54,7 @@ func init() {
 	// Register subcommands
 	rootCmd.AddCommand(versionCmd)
 	rootCmd.AddCommand(newDoctorCmd())
+	rootCmd.AddCommand(newStatusCmd())
 	rootCmd.AddCommand(newInitCmd())
 	rootCmd.AddCommand(newUninstallCmd())
 	rootCmd.AddCommand(newAddProjectCmd())
