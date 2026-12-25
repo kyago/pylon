@@ -17,8 +17,16 @@ func TestChildCannotUninstallWorkspace(t *testing.T) {
 	if err := os.MkdirAll(layout.PylonDir(child), 0755); err != nil {
 		t.Fatal(err)
 	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Fatal(err)
+	}
+	childLink := filepath.Join(t.TempDir(), "child")
+	if err := os.Symlink(child, childLink); err != nil {
+		t.Fatal(err)
+	}
 	t.Chdir(child)
-	for _, target := range []string{"", child} {
+	for _, target := range []string{"", child, childLink} {
 		flagWorkspace = target
 		cmd := newUninstallCmd()
 		cmd.SetArgs([]string{"--force", "--remove-projects"})
@@ -31,11 +39,13 @@ func TestChildCannotUninstallWorkspace(t *testing.T) {
 			}
 		}
 	}
-	flagWorkspace = root
-	cmd := newUninstallCmd()
-	cmd.SetArgs([]string{"--dry-run"})
-	if err := cmd.Execute(); err != nil {
-		t.Fatal(err)
+	for _, target := range []string{root, alias} {
+		flagWorkspace = target
+		cmd := newUninstallCmd()
+		cmd.SetArgs([]string{"--dry-run"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -85,7 +95,11 @@ func TestStatusReadOnly(t *testing.T) {
 	t.Cleanup(func() { flagJSON = old })
 	connected := workspaceStatus{Initialized: true, Root: realRoot}
 	project := workspaceStatus{Initialized: true, Root: realRoot, Project: "app"}
-	for dir, want := range map[string]workspaceStatus{root: connected, app: project, deep: project, other: connected, t.TempDir(): {}} {
+	cases := map[string]workspaceStatus{root: connected, app: project, deep: project, other: connected, t.TempDir(): {}}
+	if upper := filepath.Join(root, "APP"); dirExists(upper) {
+		cases[upper] = project
+	}
+	for dir, want := range cases {
 		flagWorkspace = dir
 		cmd := newStatusCmd()
 		var buf bytes.Buffer
@@ -124,5 +138,29 @@ func TestInvalidWorkspaceMarkerBlocksInitAndStatus(t *testing.T) {
 	}
 	if _, err := os.Stat(flagWorkspace); !os.IsNotExist(err) {
 		t.Fatal("created nested workspace")
+	}
+}
+
+func TestStatusAndCommandsFollowSameWorkspace(t *testing.T) {
+	outer := newTestWorkspace(t)
+	actual := newTestWorkspace(t)
+	app := filepath.Join(actual, "app")
+	if err := os.MkdirAll(layout.PylonDir(app), 0755); err != nil {
+		t.Fatal(err)
+	}
+	flagWorkspace = filepath.Join(outer, "link")
+	if err := os.Symlink(app, flagWorkspace); err != nil {
+		t.Fatal(err)
+	}
+	status, err := readWorkspaceStatus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := resolveRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != status.Root || status.Project != "app" {
+		t.Fatalf("root %q disagrees with status %+v", root, status)
 	}
 }

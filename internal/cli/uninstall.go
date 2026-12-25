@@ -65,7 +65,7 @@ func runUninstall(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	root, err := config.FindWorkspaceRoot(target)
+	root, err := requireWorkspaceRoot(target)
 	if err != nil {
 		return err
 	}

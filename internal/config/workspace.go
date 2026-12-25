@@ -51,6 +51,16 @@ func FindWorkspaceRoot(startDir string) (string, error) {
 			}
 		}
 
+		// Follow the physical parent when leaving a symlinked child. Keep
+		// the caller's spelling when the link itself is a workspace root.
+		if entry, err := os.Lstat(dir); err == nil && entry.Mode()&os.ModeSymlink != 0 {
+			dir, err = filepath.EvalSymlinks(dir)
+			if err != nil {
+				return "", err
+			}
+		} else if err != nil && !os.IsNotExist(err) {
+			return "", err
+		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			// Reached filesystem root

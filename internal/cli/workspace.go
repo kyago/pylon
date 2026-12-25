@@ -37,6 +37,10 @@ func resolveRoot() (string, error) {
 	if startDir == "" {
 		startDir = "."
 	}
+	return requireWorkspaceRoot(startDir)
+}
+
+func requireWorkspaceRoot(startDir string) (string, error) {
 	root, err := config.FindWorkspaceRoot(startDir)
 	if errors.Is(err, config.ErrNoWorkspace) {
 		return "", fmt.Errorf("pylon 워크스페이스가 아닙니다 — 'pylon init'을 먼저 실행하세요")

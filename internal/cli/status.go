@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -69,13 +70,21 @@ func readWorkspaceStatus() (workspaceStatus, error) {
 		return status, err
 	}
 	child, _, _ := strings.Cut(rel, string(filepath.Separator))
+	info, err := os.Stat(filepath.Join(root, child))
+	if err != nil {
+		return status, err
+	}
 	projects, err := config.DiscoverProjects(root)
 	if err != nil {
 		return status, err
 	}
 	for _, project := range projects {
-		if project.Name == child {
-			status.Project = child
+		candidate, err := os.Stat(project.Path)
+		if err != nil {
+			return status, err
+		}
+		if os.SameFile(info, candidate) {
+			status.Project = project.Name
 			break
 		}
 	}
