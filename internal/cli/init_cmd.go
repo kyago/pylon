@@ -61,7 +61,11 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("%s에 .pylon/이 이미 있습니다. 먼저 'pylon uninstall'로 제거하세요", workDir)
 	}
 
-	// Step 3: Interactive input
+	// Step 3: Validate before creating any workspace files. Recheck at write time.
+	if _, _, _, err := readAgentsFile(layout.RootAgentsPath(workDir)); err != nil {
+		return err
+	}
+
 	fmt.Println("Pylon 워크스페이스 초기화")
 	fmt.Println(strings.Repeat("\u2500", 40))
 

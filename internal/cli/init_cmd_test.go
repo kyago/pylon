@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kyago/pylon/internal/layout"
 )
 
 // stubInitDoctorChecks replaces the required-tool gate so init tests run on
@@ -118,5 +121,30 @@ func TestInit_GitRootIgnoresGeneratedFilesOnly(t *testing.T) {
 	}
 	if strings.Contains(string(data), ".pylon/memory") {
 		t.Errorf(".pylon/memory는 ignore되면 안 된다:\n%s", data)
+	}
+}
+
+func TestInitMalformedBlockLeavesWorkspaceUntouched(t *testing.T) {
+	stubInitDoctorChecks(t, true)
+	root := t.TempDir()
+	old := flagWorkspace
+	flagWorkspace = root
+	t.Cleanup(func() { flagWorkspace = old })
+	path := layout.RootAgentsPath(root)
+	if err := os.WriteFile(path, []byte(agentsBlockBegin), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := newInitCmd().Execute(); !errors.Is(err, errAgentsBlockMalformed) {
+		t.Fatalf("expected malformed block error, got %v", err)
+	}
+	files, err := os.ReadDir(root)
+	if err != nil || len(files) != 1 || files[0].Name() != filepath.Base(path) {
+		t.Fatalf("unexpected workspace contents: %v, %v", files, err)
+	}
+	if err := os.WriteFile(path, []byte("user notes"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := newInitCmd().Execute(); err != nil {
+		t.Fatalf("retry after correcting markers: %v", err)
 	}
 }
