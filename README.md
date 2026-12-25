@@ -99,14 +99,15 @@ Codex를 쓸 때는 다음을 지킵니다.
 
 | 명령어 | 설명 |
 |--------|------|
-| `pylon init` | 워크스페이스 초기화 |
+| `pylon init` | 워크스페이스 초기화 (기존 워크스페이스 하위에서는 차단) |
+| `pylon status` | 파일 변경 없이 연결 상태와 루트, 현재 프로젝트 확인. `--json`은 `initialized`, `root`, `project`를 반환하며 미연결 시에도 정상 종료합니다. 해당 없는 경로와 프로젝트는 빈 문자열입니다. |
 | `pylon add-project <git-url>` | 프로젝트를 clone하여 추가 (`--name`, `--force`로 재clone, `--skip-clone`으로 기존 디렉터리에 `.pylon/`만 생성) |
 | `pylon delete-project <name>` | 프로젝트 등록 해제 (`--purge`로 디렉터리까지 삭제, `--force`/`-f`로 확인 생략) |
 | `pylon project-list` | 워크스페이스의 프로젝트 이름과 경로 출력 |
 | `pylon doctor` | 도구 확인, 내장 리소스와 생성 파일 갱신 (`--fix-excludes`, `--yes`로 비인터랙티브, `--prune-legacy`로 이전 버전 잔여 파일 삭제) |
 | `pylon mem` | 프로젝트 메모리 (`store`, `search`, `list`, `delete`, `prune`) |
 | `pylon update [version]` | 바이너리 업데이트 후 `doctor` 실행 |
-| `pylon uninstall` | 워크스페이스 제거 (`--dry-run`, `--force`/`-f`, `--remove-projects`, `--remove-binary`) |
+| `pylon uninstall` | 루트에서만 워크스페이스 제거 (하위에서는 `--workspace`로 루트 명시, `--dry-run`, `--force`/`-f`, `--remove-projects`, `--remove-binary`) |
 | `pylon version` | 버전 정보 |
 
 `mem`, `delete-project`, `project-list`는 `--json`을 붙이면 JSON으로 출력합니다.

@@ -35,7 +35,28 @@ func newInitCmd() *cobra.Command {
 var initDoctorChecks = RunDoctorChecks
 
 func runInit(cmd *cobra.Command, args []string) error {
-	// Step 1: Run doctor checks
+	workDir, err := workspaceTarget()
+	if err != nil {
+		return err
+	}
+	root, err := config.FindWorkspaceRoot(workDir)
+	if err == nil {
+		if root == workDir {
+			return fmt.Errorf("이미 초기화된 워크스페이스입니다: %s", root)
+		}
+		return fmt.Errorf("상위 워크스페이스(%s) 안에서는 초기화할 수 없습니다", root)
+	}
+	if !errors.Is(err, config.ErrNoWorkspace) {
+		return err
+	}
+	pylonDir := layout.PylonDir(workDir)
+	if _, err := os.Lstat(pylonDir); err == nil {
+		return fmt.Errorf("%s이 이미 있어 초기화할 수 없습니다", pylonDir)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	// Run doctor checks
 	passed, err := initDoctorChecks()
 	if err != nil {
 		return fmt.Errorf("도구 검사 실패: %w", err)
@@ -46,22 +67,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	fmt.Println("모든 검사를 통과했습니다.")
 	fmt.Println()
 
-	// Determine workspace directory
-	workDir := flagWorkspace
-	if workDir == "" {
-		workDir, err = os.Getwd()
-		if err != nil {
-			return fmt.Errorf("작업 디렉터리 확인 실패: %w", err)
-		}
-	}
-
-	// Step 2: Check if .pylon/ already exists
-	pylonDir := layout.PylonDir(workDir)
-	if _, err := os.Stat(pylonDir); err == nil {
-		return fmt.Errorf("%s에 .pylon/이 이미 있습니다. 먼저 'pylon uninstall'로 제거하세요", workDir)
-	}
-
-	// Step 3: Validate before creating any workspace files. Recheck at write time.
+	// Validate before creating any workspace files. Recheck at write time.
 	if _, _, _, err := readAgentsFile(layout.RootAgentsPath(workDir)); err != nil {
 		return err
 	}
@@ -69,7 +75,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	fmt.Println("Pylon 워크스페이스 초기화")
 	fmt.Println(strings.Repeat("\u2500", 40))
 
-	// Step 4: Create directory structure
+	// Create directory structure
 	dirs := []string{
 		filepath.Join(pylonDir, "domain"),
 		filepath.Join(pylonDir, "agents"),
@@ -124,7 +130,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Step 5: Keep generated files out of git when the root is in a repository.
+	// Keep generated files out of git when the root is in a repository.
 	// .pylon/memory/ is not in the list, so such a root can track it.
 	if err := ensureGitignore(workDir); err != nil {
 		return fmt.Errorf(".gitignore 갱신 실패: %w", err)
@@ -134,7 +140,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("memory 디렉토리 생성 실패: %w", err)
 	}
 
-	// Step 6: Discover projects and ensure .pylon/ is git-excluded per project
+	// Discover projects and ensure .pylon/ is git-excluded per project
 	projects, err := config.DiscoverProjects(workDir)
 	if err != nil {
 		fmt.Printf("⚠ 프로젝트 탐색 실패: %v\n", err)
