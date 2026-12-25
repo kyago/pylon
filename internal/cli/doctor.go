@@ -98,9 +98,10 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 
 	// Sync the embedded resources and the files generated from them if in a workspace.
 	fmt.Println()
-	syncResourcesIfWorkspace()
 	autoYes, _ := cmd.Flags().GetBool("yes")
-	syncGeneratedFilesIfWorkspace(cmd.InOrStdin(), autoYes)
+	if err := syncGeneratedFilesIfWorkspace(cmd.InOrStdin(), autoYes); err != nil {
+		return err
+	}
 
 	// Check project repo .pylon/ exclude settings (skip if git is missing)
 	fixExcludes, _ := cmd.Flags().GetBool("fix-excludes")
@@ -346,64 +347,53 @@ func refreshProjectList(root string) {
 	}
 }
 
-// syncResourcesIfWorkspace refreshes the pylon-owned .pylon/builtin/ resources if
-// running inside a pylon workspace.
-func syncResourcesIfWorkspace() {
+func syncGeneratedFilesIfWorkspace(in io.Reader, autoYes bool) error {
 	root, err := resolveRoot()
 	if err != nil {
-		return // not in a workspace, skip
+		return nil // not in a workspace, skip
 	}
 
-	reportBuiltinSync(syncBuiltinResources(root))
-	_ = ensureGitignore(root) // .pylon/builtin/ 이 git에 잡히지 않도록
-}
-
-// reportBuiltinSync prints the outcome of syncBuiltinResources for doctor and sync-agents.
-func reportBuiltinSync(wrote bool, err error) {
+	// Validate the managed block before any other workspace changes.
+	updated, backedUp, err := reconcileRootAgentFiles(root)
+	for _, name := range backedUp {
+		fmt.Printf("ℹ 기존 내용을 %s에 백업했습니다.\n", name)
+	}
 	if err != nil {
-		fmt.Printf("⚠ 내장 리소스 동기화 실패: %v\n", err)
-		return
+		return fmt.Errorf("루트 에이전트 파일 갱신 실패: %w", err)
+	}
+	if updated {
+		fmt.Println("✓ AGENTS.md의 pylon 블록을 갱신했습니다")
+	}
+
+	wrote, err := syncBuiltinResources(root)
+	if err != nil {
+		return fmt.Errorf("내장 리소스 동기화 실패: %w", err)
 	}
 	if wrote {
 		fmt.Println("✓ 내장 리소스 갱신 (.pylon/builtin/)")
 	} else {
 		fmt.Println("✓ 내장 리소스 최신 상태")
 	}
-}
-
-func syncGeneratedFilesIfWorkspace(in io.Reader, autoYes bool) {
-	root, err := resolveRoot()
-	if err != nil {
-		return
-	}
-	updated, backedUp, err := reconcileRootAgentFiles(root)
-	if err != nil {
-		fmt.Printf("⚠ 루트 에이전트 파일 갱신 실패: %v\n", err)
-	} else {
-		for _, name := range backedUp {
-			fmt.Printf("ℹ 기존 내용을 %s에 백업했습니다.\n", name)
-		}
-		if updated {
-			fmt.Println("✓ AGENTS.md의 pylon 블록을 갱신했습니다")
-		}
+	if err := ensureGitignore(root); err != nil {
+		return fmt.Errorf(".gitignore 갱신 실패: %w", err)
 	}
 
 	if err := syncClaudeAgentLinks(root); err != nil {
-		fmt.Printf("⚠ .claude/agents/ 심링크 갱신 실패: %v\n", err)
+		return fmt.Errorf(".claude/agents/ 심링크 갱신 실패: %w", err)
 	}
 	if err := syncClaudeSkillLinks(root); err != nil {
-		fmt.Printf("⚠ .claude/skills/ 심링크 갱신 실패: %v\n", err)
+		return fmt.Errorf(".claude/skills/ 심링크 갱신 실패: %w", err)
 	}
 	pruneCodexSkills(root)
 
 	if removed, err := removePylonHooks(layout.ClaudeDir(root)); err != nil {
-		fmt.Printf("⚠ .claude/settings.json 훅 제거 실패: %v\n", err)
+		return fmt.Errorf(".claude/settings.json 훅 제거 실패: %w", err)
 	} else if removed {
 		fmt.Println("✓ .claude/settings.json에서 pylon 훅 제거")
 	}
 	pruneLegacyHookMemory(root)
 
-	syncClaudeCommandsIfWorkspace(in, autoYes)
+	return syncClaudeCommandsIfWorkspace(in, autoYes)
 }
 
 // builtinFile is one embedded resource, addressed by its slash path under
@@ -574,10 +564,10 @@ func diffClaudeCommands(commandsDir string, desired map[string]string) commandDi
 // command set when inside a pylon workspace. It prints a diff and only applies
 // changes after the user consents (default: No). When autoYes is true the prompt
 // is skipped and changes are applied automatically.
-func syncClaudeCommandsIfWorkspace(in io.Reader, autoYes bool) {
+func syncClaudeCommandsIfWorkspace(in io.Reader, autoYes bool) error {
 	root, err := resolveRoot()
 	if err != nil {
-		return // not in a workspace, skip
+		return nil // not in a workspace, skip
 	}
 
 	commandsDir := layout.ClaudeCommandsDir(root)
@@ -587,7 +577,7 @@ func syncClaudeCommandsIfWorkspace(in io.Reader, autoYes bool) {
 	fmt.Println()
 	if diff.empty() {
 		fmt.Println("✓ Claude Code 커맨드 최신 상태")
-		return
+		return nil
 	}
 
 	fmt.Println("🔄 Claude Code 커맨드 변경 사항:")
@@ -607,14 +597,14 @@ func syncClaudeCommandsIfWorkspace(in io.Reader, autoYes bool) {
 		answer = strings.ToLower(strings.TrimSpace(answer))
 		if answer != "y" && answer != "yes" {
 			fmt.Println("커맨드 동기화 건너뜀")
-			return
+			return nil
 		}
 	}
 
 	if err := applyClaudeCommands(commandsDir, desired); err != nil {
-		fmt.Printf("⚠ 커맨드 동기화 실패: %v\n", err)
-		return
+		return fmt.Errorf("커맨드 동기화 실패: %w", err)
 	}
 	total := len(diff.added) + len(diff.changed) + len(diff.removed)
 	fmt.Printf("✓ 커맨드 %d개 동기화 완료\n", total)
+	return nil
 }

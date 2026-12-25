@@ -223,6 +223,31 @@ func nextBackupPath(path string) (string, error) {
 	}
 }
 
+// readAgentsFile validates the managed block without changing the workspace.
+// A missing file or absent block has an empty [start,end) range.
+func readAgentsFile(path string) ([]byte, int, int, error) {
+	data, readErr := os.ReadFile(path)
+	if readErr == nil {
+		s, e, blockState := findAgentsBlock(data)
+		if blockState == agentsBlockMalformed {
+			return nil, 0, 0, agentsBlockMalformedError(path)
+		}
+		return data, s, e, nil
+	}
+	if os.IsNotExist(readErr) {
+		// ReadFile also reports ENOENT for a dangling symlink. Lstat distinguishes
+		// that from a genuinely absent file so the link is not replaced later.
+		if _, err := os.Lstat(path); err == nil {
+			return nil, 0, 0, fmt.Errorf("AGENTS.md 읽기 실패: %w", readErr)
+		} else if !os.IsNotExist(err) {
+			return nil, 0, 0, fmt.Errorf("AGENTS.md 상태 확인 실패: %w", err)
+		}
+	} else {
+		return nil, 0, 0, fmt.Errorf("AGENTS.md 읽기 실패: %w", readErr)
+	}
+	return nil, 0, 0, nil
+}
+
 // ensureRootAgentFiles keeps the two workspace-root files in the desired state:
 // CLAUDE.md is always (re)written to the deterministic @AGENTS.md import marker, and
 // the pylon block inside AGENTS.md is rewritten whenever it differs from
@@ -238,24 +263,9 @@ func ensureRootAgentFiles(root string, projects []config.ProjectInfo) (bool, []s
 	// 백업·교체해 놓고 에러를 반환하면 호출부가 backedUp을 버리므로 사용자는 백업 사실을
 	// 통보받지 못한다.
 	agentsPath := layout.RootAgentsPath(root)
-	data, readErr := os.ReadFile(agentsPath)
-	var s, e int
-	blockState := agentsBlockAbsent
-	if readErr == nil {
-		s, e, blockState = findAgentsBlock(data)
-		if blockState == agentsBlockMalformed {
-			return false, backedUp, agentsBlockMalformedError(agentsPath)
-		}
-	} else if os.IsNotExist(readErr) {
-		// ReadFile also reports ENOENT for a dangling symlink. Lstat distinguishes
-		// that from a genuinely absent file so the link is not replaced later.
-		if _, err := os.Lstat(agentsPath); err == nil {
-			return false, backedUp, fmt.Errorf("AGENTS.md 읽기 실패: %w", readErr)
-		} else if !os.IsNotExist(err) {
-			return false, backedUp, fmt.Errorf("AGENTS.md 상태 확인 실패: %w", err)
-		}
-	} else {
-		return false, backedUp, fmt.Errorf("AGENTS.md 읽기 실패: %w", readErr)
+	data, s, e, err := readAgentsFile(agentsPath)
+	if err != nil {
+		return false, backedUp, err
 	}
 
 	claudePath := layout.RootClaudePath(root)
@@ -284,11 +294,7 @@ func ensureRootAgentFiles(root string, projects []config.ProjectInfo) (bool, []s
 	}
 	block := buildAgentsBlock(projects, settings.AutoReview)
 	var out string
-	switch {
-	case readErr != nil:
-		// 파일 없음 → 블록만으로 새로 만든다.
-		out = block
-	case blockState == agentsBlockComplete:
+	if s < e {
 		if string(data[s:e]) == block {
 			return false, backedUp, nil // 이미 최신 — mtime을 건드리지 않는다
 		}
@@ -309,7 +315,7 @@ func ensureRootAgentFiles(root string, projects []config.ProjectInfo) (bool, []s
 			backedUp = append(backedUp, filepath.Base(dest))
 		}
 		out = string(data[:s]) + block + string(data[e:])
-	default:
+	} else {
 		// 사용자가 직접 쓴 AGENTS.md — Codex의 기본 project_doc_max_bytes(32KiB)에
 		// 잘리지 않도록 블록을 앞에 두고, 기존 사용자 바이트는 그대로 뒤에 보존한다.
 		out = block + string(data)

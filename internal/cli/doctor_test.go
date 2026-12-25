@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -789,5 +790,45 @@ func TestReportLegacy_PruneRemovesLeftoversIncludingReadOnly(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(proj, ".pylon")); err != nil {
 		t.Error("project .pylon/ marker must survive")
+	}
+}
+
+func runFailingDoctor(t *testing.T) error {
+	t.Helper()
+	old := baseChecks
+	baseChecks = nil
+	t.Cleanup(func() { baseChecks = old })
+	cmd := newDoctorCmd()
+	cmd.SetArgs([]string{"--yes"})
+	var err error
+	out := captureStdout(t, func() { err = cmd.Execute() })
+	if err == nil || strings.Contains(out, "모든 검사를 통과했습니다") {
+		t.Fatalf("expected doctor failure, got %v, %s", err, out)
+	}
+	return err
+}
+
+func TestDoctorMalformedBlockStopsBeforeSync(t *testing.T) {
+	root := newTestWorkspace(t)
+	if err := os.WriteFile(layout.RootAgentsPath(root), []byte(agentsBlockBegin), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runFailingDoctor(t); !errors.Is(err, errAgentsBlockMalformed) {
+		t.Fatal(err)
+	}
+	for _, path := range []string{layout.BuiltinDir(root), layout.ClaudeDir(root), layout.RootClaudePath(root)} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Errorf("unexpected path %s: %v", path, err)
+		}
+	}
+}
+
+func TestDoctorReportsBuiltinSyncFailure(t *testing.T) {
+	root := newTestWorkspace(t)
+	if err := os.WriteFile(layout.BuiltinDir(root), []byte("blocked"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runFailingDoctor(t); !strings.Contains(err.Error(), "내장 리소스 동기화 실패") {
+		t.Fatal(err)
 	}
 }
