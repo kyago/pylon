@@ -519,6 +519,10 @@ func syncBuiltinFiles(root string, codexSkills bool) (bool, error) {
 		if wantDirs[filepath.ToSlash(rel)] {
 			return fmt.Errorf("내장 디렉터리 경로에 다른 파일이 있습니다: %s", p)
 		}
+		// A concurrent sync may be staging a replacement in this directory.
+		if wantDirs[filepath.ToSlash(filepath.Dir(rel))] && strings.HasPrefix(d.Name(), fsutil.AtomicTempPrefix) {
+			return nil
+		}
 		if want[filepath.ToSlash(rel)] {
 			return nil
 		}
@@ -548,9 +552,9 @@ func syncBuiltinFiles(root string, codexSkills bool) (bool, error) {
 				continue
 			}
 		}
-		// Neither write nor chmod a possibly shared inode. Stage outside
-		// builtin/ so a concurrent cleanup cannot unlink a pending rename.
-		if err := fsutil.WriteFileAtomicFrom(layout.PylonDir(root), target, f.content, perm); err != nil {
+		// Replace shared inodes without touching their content or mode.
+		// Staging beside the target keeps rename on the same filesystem.
+		if err := fsutil.WriteFileAtomic(target, f.content, perm); err != nil {
 			return changed, fmt.Errorf(".pylon/builtin/%s 쓰기 실패: %w", f.rel, err)
 		}
 		changed = true

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kyago/pylon/internal/config"
+	"github.com/kyago/pylon/internal/fsutil"
 	"github.com/kyago/pylon/internal/layout"
 	"github.com/kyago/pylon/internal/memory"
 )
@@ -830,5 +831,26 @@ func TestDoctorReportsBuiltinSyncFailure(t *testing.T) {
 	}
 	if err := runFailingDoctor(t); !strings.Contains(err.Error(), "내장 리소스 동기화 실패") {
 		t.Fatal(err)
+	}
+}
+
+func TestSyncBuiltinPreservesConcurrentStagingFile(t *testing.T) {
+	root := t.TempDir()
+	if _, err := syncBuiltinFiles(root, true); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(layout.BuiltinResourceDir(root, "codex"), "pl-cleanup", "agents")
+	tmp, err := os.CreateTemp(dir, fsutil.AtomicTempPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tmp.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := syncBuiltinFiles(root, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, "staged")); err != nil {
+		t.Fatalf("concurrent writer lost staging file: %v", err)
 	}
 }
