@@ -92,7 +92,9 @@ func runInit(cmd *cobra.Command, args []string) error {
 	// Create config.yml (Spec Section 16: minimal config after init)
 	configContent := "version: \"0.2\"\n" +
 		"# true면 PR을 만든 뒤 서브 에이전트 리뷰를 돌리라는 지침을 AGENTS.md에 넣습니다. 바꾼 뒤 pylon doctor를 실행하세요.\n" +
-		"auto_review: false\n"
+		"auto_review: false\n" +
+		"# Codex에서 $pl-cleanup과 $pl-add-project를 쓰려면 true로 바꾸고 pylon doctor를 실행하세요.\n" +
+		"codex_skills: false\n"
 
 	if err := os.WriteFile(filepath.Join(pylonDir, "config.yml"), []byte(configContent), 0644); err != nil {
 		return fmt.Errorf("config.yml 생성 실패: %w", err)

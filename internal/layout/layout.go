@@ -45,6 +45,11 @@ func CodexSkillsDir(root string) string {
 	return filepath.Join(root, ".agents", "skills")
 }
 
+// CodexSkillLinkTarget points from .agents/skills to a generated workflow.
+func CodexSkillLinkTarget(name string) string {
+	return filepath.Join(BuiltinResourceDir(filepath.Join("..", ".."), "codex"), name)
+}
+
 // ClaudeDir returns the Claude CLI directory under the workspace root (.claude).
 func ClaudeDir(root string) string {
 	return filepath.Join(root, ".claude")

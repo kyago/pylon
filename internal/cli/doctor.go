@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/kyago/pylon/internal/config"
+	"github.com/kyago/pylon/internal/fsutil"
 	"github.com/kyago/pylon/internal/layout"
 	"github.com/spf13/cobra"
 )
@@ -354,6 +355,11 @@ func syncGeneratedFilesIfWorkspace(in io.Reader, autoYes bool) error {
 		return nil // not in a workspace, skip
 	}
 
+	// A malformed opt-in must not change the manual or remove existing skills.
+	if _, err := config.LoadSettings(root); err != nil {
+		return err
+	}
+
 	// Validate the managed block before any other workspace changes.
 	updated, backedUp, err := reconcileRootAgentFiles(root)
 	for _, name := range backedUp {
@@ -366,7 +372,7 @@ func syncGeneratedFilesIfWorkspace(in io.Reader, autoYes bool) error {
 		fmt.Println("✓ AGENTS.md의 pylon 블록을 갱신했습니다")
 	}
 
-	wrote, err := syncBuiltinResources(root)
+	wrote, err := syncWorkspaceResources(root)
 	if err != nil {
 		return fmt.Errorf("내장 리소스 동기화 실패: %w", err)
 	}
@@ -385,7 +391,6 @@ func syncGeneratedFilesIfWorkspace(in io.Reader, autoYes bool) error {
 	if err := syncClaudeSkillLinks(root); err != nil {
 		return fmt.Errorf(".claude/skills/ 심링크 갱신 실패: %w", err)
 	}
-	pruneCodexSkills(root)
 
 	if removed, err := removePylonHooks(layout.ClaudeDir(root)); err != nil {
 		return fmt.Errorf(".claude/settings.json 훅 제거 실패: %w", err)
@@ -434,7 +439,27 @@ func embeddedBuiltinFiles() ([]builtinFile, error) {
 	return files, nil
 }
 
-// syncBuiltinResources keeps .pylon/builtin/ identical to the embedded resources and
+// init only installs the core resources and never prunes a pre-existing .agents directory.
+func syncBuiltinResources(root string) (bool, error) {
+	return syncBuiltinFiles(root, false)
+}
+
+func syncWorkspaceResources(root string) (bool, error) {
+	settings, err := config.LoadSettings(root)
+	if err != nil {
+		return false, err
+	}
+	changed, err := syncBuiltinFiles(root, settings.CodexSkills)
+	if err != nil {
+		return changed, err
+	}
+	if err := syncCodexSkills(root, settings.CodexSkills); err != nil {
+		return changed, fmt.Errorf("워크스페이스 Codex 스킬 동기화 실패: %w", err)
+	}
+	return changed, nil
+}
+
+// syncBuiltinFiles keeps .pylon/builtin/ identical to the embedded resources and
 // returns whether anything under it changed.
 //
 // Ownership contract: .pylon/builtin/ belongs to pylon. Every run compares each file
@@ -444,38 +469,27 @@ func embeddedBuiltinFiles() ([]builtinFile, error) {
 // concurrent runs converge instead of racing. User files in .pylon/<kind>/ are never
 // touched; readers take the built-in first, so a same-named user file is ignored.
 // Shared by init, doctor and `pylon mem inject` so they can never drift.
-func syncBuiltinResources(root string) (bool, error) {
+func syncBuiltinFiles(root string, codexSkills bool) (bool, error) {
 	files, err := embeddedBuiltinFiles()
 	if err != nil {
 		return false, fmt.Errorf("내장 리소스 읽기 실패: %w", err)
 	}
 
+	if codexSkills {
+		skills, err := codexBuiltinFiles(root)
+		if err != nil {
+			return false, err
+		}
+		files = append(files, skills...)
+	}
 	builtinDir := layout.BuiltinDir(root)
 	changed := false
 	want := make(map[string]bool, len(files))
 	for _, f := range files {
 		want[f.rel] = true
-		target := filepath.Join(builtinDir, filepath.FromSlash(f.rel))
-		perm := os.FileMode(0o644)
-		if strings.HasSuffix(f.rel, ".sh") {
-			perm = 0o755
-		}
-		if current, err := os.ReadFile(target); err != nil || !bytes.Equal(current, f.content) {
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return changed, err
-			}
-			if err := os.WriteFile(target, f.content, perm); err != nil {
-				return changed, fmt.Errorf(".pylon/builtin/%s 쓰기 실패: %w", f.rel, err)
-			}
-			changed = true
-		}
-		if info, err := os.Stat(target); err == nil && info.Mode().Perm() != perm {
-			if err := os.Chmod(target, perm); err != nil {
-				return changed, err
-			}
-			changed = true
-		}
 	}
+	// Prune before writing. On case-insensitive volumes a stale OPENAI.YAML
+	// resolves as openai.yaml, but WalkDir reports the original spelling.
 	// 내장 파일이 더는 없는 디렉터리(예: 에이전트를 내장하던 때의 agents/)만 지운다.
 	// 파일이 들어갈 디렉터리는 비어 있어도 두어야 동시 실행의 쓰기가 실패하지 않는다.
 	wantDirs := map[string]bool{".": true}
@@ -502,6 +516,13 @@ func syncBuiltinResources(root string) (bool, error) {
 			}
 			return nil
 		}
+		if wantDirs[filepath.ToSlash(rel)] {
+			return fmt.Errorf("내장 디렉터리 경로에 다른 파일이 있습니다: %s", p)
+		}
+		// A concurrent sync may be staging a replacement in this directory.
+		if wantDirs[filepath.ToSlash(filepath.Dir(rel))] && strings.HasPrefix(d.Name(), fsutil.AtomicTempPrefix) {
+			return nil
+		}
 		if want[filepath.ToSlash(rel)] {
 			return nil
 		}
@@ -518,6 +539,25 @@ func syncBuiltinResources(root string) (bool, error) {
 		if os.Remove(staleDirs[i]) == nil {
 			changed = true
 		}
+	}
+
+	for _, f := range files {
+		target := filepath.Join(builtinDir, filepath.FromSlash(f.rel))
+		perm := os.FileMode(0644)
+		if strings.HasSuffix(f.rel, ".sh") {
+			perm = 0755
+		}
+		if info, err := os.Lstat(target); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == perm {
+			if data, err := os.ReadFile(target); err == nil && bytes.Equal(data, f.content) {
+				continue
+			}
+		}
+		// Replace shared inodes without touching their content or mode.
+		// Staging beside the target keeps rename on the same filesystem.
+		if err := fsutil.WriteFileAtomic(target, f.content, perm); err != nil {
+			return changed, fmt.Errorf(".pylon/builtin/%s 쓰기 실패: %w", f.rel, err)
+		}
+		changed = true
 	}
 	return changed, nil
 }

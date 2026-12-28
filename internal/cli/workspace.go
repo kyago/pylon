@@ -47,3 +47,16 @@ func requireWorkspaceRoot(startDir string) (string, error) {
 	}
 	return root, err
 }
+
+// Project changes regenerate the managed instructions. Validate settings before
+// changing the checkout so a bad key cannot silently disable auto_review.
+func projectChangeRoot() (string, error) {
+	root, err := resolveRoot()
+	if err != nil {
+		return "", err
+	}
+	if _, err := config.LoadSettings(root); err != nil {
+		return "", err
+	}
+	return root, nil
+}

@@ -268,6 +268,9 @@ func ensureRootAgentFiles(root string, projects []config.ProjectInfo) (bool, []s
 		return false, backedUp, err
 	}
 
+	if info, err := os.Stat(filepath.Join(root, "AGENTS.override.md")); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+		fmt.Fprintln(os.Stderr, "경고: Codex가 AGENTS.override.md를 우선하여 루트 AGENTS.md의 pylon 지침을 읽지 않을 수 있습니다.")
+	}
 	claudePath := layout.RootClaudePath(root)
 	// pylon이 쓴 CLAUDE.md는 마커뿐이다. 그 밖의 내용은 백업한 뒤 교체한다.
 	bak, err := backupIfHandWritten(claudePath, func(b []byte) bool {

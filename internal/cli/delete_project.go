@@ -44,7 +44,7 @@ func runDeleteProject(name string, purge, force bool) error {
 		return err
 	}
 
-	root, err := resolveRoot()
+	root, err := projectChangeRoot()
 	if err != nil {
 		return err
 	}

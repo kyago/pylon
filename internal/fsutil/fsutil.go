@@ -66,12 +66,15 @@ func AcquireFileLock(path string, timeout time.Duration) (func(), error) {
 	}
 }
 
+// AtomicTempPrefix identifies in-flight replacements for directory reconcilers.
+const AtomicTempPrefix = ".tmp-"
+
 // WriteFileAtomic writes data via a temp file + rename in the target directory.
 func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".tmp-")
+	temp, err := os.CreateTemp(filepath.Dir(path), AtomicTempPrefix)
 	if err != nil {
 		return err
 	}
