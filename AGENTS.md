@@ -61,7 +61,7 @@ tool's own agents and review features, and `.pylon/agents/` holds the user's, li
 (`.pylon/skills/<name>/SKILL.md`) are linked into `.claude/skills/` the same way; only links pointing into
 `.pylon/skills/` are ever replaced or pruned there, and a `.claude/skills` that is itself a symlink is left alone.
 
-**Ownership contract** (`syncBuiltinResources` in `doctor.go`, shared by init, doctor and `pylon mem inject`):
+**Ownership contract** (`syncBuiltinFiles` in `doctor.go`, shared by init, doctor and `pylon mem inject`):
 `.pylon/builtin/` (git-ignored when the workspace root is in a git repository) is pylon-owned. Every sync compares
 each file with the embeds, rewrites missing or differing ones and deletes files the embeds no longer have, along with
 directories no embedded file lives in — never a wholesale wipe, so concurrent runs converge.
@@ -106,12 +106,16 @@ checkout is nested deeper. A review finding outside these rules is a known limit
 - `internal/cli/` — every Cobra subcommand (`root.go` registers them) and the generation logic.
 - `internal/layout/` — **all** `.pylon/` and `.claude/` path construction. Never hand-build these paths.
 - `internal/config/` — workspace root and project discovery. `FindWorkspaceRoot` walks up to `.pylon/config.yml`, which
-  marks a workspace; `LoadSettings` reads `auto_review` from it and ignores every other key.
+  marks a workspace; `LoadSettings` reads `auto_review` and `codex_skills` from it and ignores every other key.
 - `internal/memory/` — markdown-file memory store (`<category>/<slug>.md` + `INDEX.md`), token-match search.
 - `internal/slug/`, `internal/fsutil/` — supporting utilities.
 
 Workspace discovery uses `config.FindWorkspaceRoot`. Most commands call it via `resolveRoot()` in `workspace.go`.
 `init`, `status` and `uninstall` resolve the target path first to distinguish a root from its descendants.
+
+With `codex_skills: true`, doctor derives two explicit-only skills from the embedded commands under
+`.pylon/builtin/codex/` and links them into `.agents/skills/`. Preserve user-owned entries, including symlinked
+parent directories. Never remove a Codex skill directory recursively.
 
 ## Conventions
 

@@ -354,6 +354,11 @@ func syncGeneratedFilesIfWorkspace(in io.Reader, autoYes bool) error {
 		return nil // not in a workspace, skip
 	}
 
+	// A malformed opt-in must not change the manual or remove existing skills.
+	if _, err := config.LoadSettings(root); err != nil {
+		return err
+	}
+
 	// Validate the managed block before any other workspace changes.
 	updated, backedUp, err := reconcileRootAgentFiles(root)
 	for _, name := range backedUp {
@@ -366,7 +371,7 @@ func syncGeneratedFilesIfWorkspace(in io.Reader, autoYes bool) error {
 		fmt.Println("✓ AGENTS.md의 pylon 블록을 갱신했습니다")
 	}
 
-	wrote, err := syncBuiltinResources(root)
+	wrote, err := syncWorkspaceResources(root)
 	if err != nil {
 		return fmt.Errorf("내장 리소스 동기화 실패: %w", err)
 	}
@@ -385,7 +390,6 @@ func syncGeneratedFilesIfWorkspace(in io.Reader, autoYes bool) error {
 	if err := syncClaudeSkillLinks(root); err != nil {
 		return fmt.Errorf(".claude/skills/ 심링크 갱신 실패: %w", err)
 	}
-	pruneCodexSkills(root)
 
 	if removed, err := removePylonHooks(layout.ClaudeDir(root)); err != nil {
 		return fmt.Errorf(".claude/settings.json 훅 제거 실패: %w", err)
@@ -434,7 +438,27 @@ func embeddedBuiltinFiles() ([]builtinFile, error) {
 	return files, nil
 }
 
-// syncBuiltinResources keeps .pylon/builtin/ identical to the embedded resources and
+// init only installs the core resources and never prunes a pre-existing .agents directory.
+func syncBuiltinResources(root string) (bool, error) {
+	return syncBuiltinFiles(root, false)
+}
+
+func syncWorkspaceResources(root string) (bool, error) {
+	settings, err := config.LoadSettings(root)
+	if err != nil {
+		return false, err
+	}
+	changed, err := syncBuiltinFiles(root, settings.CodexSkills)
+	if err != nil {
+		return changed, err
+	}
+	if err := syncCodexSkills(root, settings.CodexSkills); err != nil {
+		return changed, fmt.Errorf("워크스페이스 Codex 스킬 동기화 실패: %w", err)
+	}
+	return changed, nil
+}
+
+// syncBuiltinFiles keeps .pylon/builtin/ identical to the embedded resources and
 // returns whether anything under it changed.
 //
 // Ownership contract: .pylon/builtin/ belongs to pylon. Every run compares each file
@@ -444,12 +468,19 @@ func embeddedBuiltinFiles() ([]builtinFile, error) {
 // concurrent runs converge instead of racing. User files in .pylon/<kind>/ are never
 // touched; readers take the built-in first, so a same-named user file is ignored.
 // Shared by init, doctor and `pylon mem inject` so they can never drift.
-func syncBuiltinResources(root string) (bool, error) {
+func syncBuiltinFiles(root string, codexSkills bool) (bool, error) {
 	files, err := embeddedBuiltinFiles()
 	if err != nil {
 		return false, fmt.Errorf("내장 리소스 읽기 실패: %w", err)
 	}
 
+	if codexSkills {
+		skills, err := codexBuiltinFiles(root)
+		if err != nil {
+			return false, err
+		}
+		files = append(files, skills...)
+	}
 	builtinDir := layout.BuiltinDir(root)
 	changed := false
 	want := make(map[string]bool, len(files))

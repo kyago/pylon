@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -44,6 +45,7 @@ func newUninstallCmd() *cobra.Command {
 
 // uninstallPlan holds the list of actions to perform during uninstall.
 type uninstallPlan struct {
+	codexSkills       []string
 	runtimeFiles      []string // .claude/, CLAUDE.md, AGENTS.md
 	agentsStripPath   string   // AGENTS.md with user content — strip the pylon block only
 	agentsSkippedPath string   // malformed AGENTS.md — preserve and report as skipped
@@ -137,8 +139,8 @@ func buildUninstallPlan(root string, removeProjects, removeBinary bool) (*uninst
 			plan.agentsSkippedPath = agentsPath
 		}
 	}
-	// codex용으로 생성된 워크플로우 스킬(마커 보유)만 제거 — 사용자 스킬은 남긴다.
-	plan.runtimeFiles = append(plan.runtimeFiles, generatedCodexSkillDirs(root)...)
+	// Codex는 내장 스킬 링크와 구버전이 생성한 SKILL.md만 제거한다.
+	plan.codexSkills = managedCodexSkills(root)
 
 	// 2. Discover projects and their .pylon/ directories
 	projects, err := config.DiscoverProjects(root)
@@ -192,9 +194,9 @@ func printUninstallPlan(plan *uninstallPlan) {
 	fmt.Println("다음 항목을 제거합니다:")
 	fmt.Println()
 
-	if len(plan.runtimeFiles) > 0 || plan.agentsStripPath != "" {
+	if len(plan.codexSkills) > 0 || len(plan.runtimeFiles) > 0 || plan.agentsStripPath != "" {
 		fmt.Println("  [생성 파일]")
-		for _, f := range plan.runtimeFiles {
+		for _, f := range slices.Concat(plan.runtimeFiles, plan.codexSkills) {
 			fmt.Printf("    - %s\n", f)
 		}
 		if plan.agentsStripPath != "" {
@@ -243,6 +245,14 @@ func executeUninstall(root string, plan *uninstallPlan) error {
 	claudePath := layout.RootClaudePath(root)
 	shouldReconcileAgents := plan.agentsStripPath != "" || plan.agentsSkippedPath != ""
 
+	// Recheck ownership after confirmation; never recursively remove a skill directory.
+	for _, path := range managedCodexSkills(root) {
+		if slices.Contains(plan.codexSkills, path) {
+			if err := removeCodexSkill(path); err != nil {
+				errors = append(errors, fmt.Sprintf("Codex 스킬 제거 실패 (%s): %v", path, err))
+			}
+		}
+	}
 	// Step 1: Remove runtime artifacts
 	for _, f := range plan.runtimeFiles {
 		if f == agentsPath {

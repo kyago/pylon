@@ -35,7 +35,7 @@ func generateClaudeDir(root string, projects []config.ProjectInfo) error {
 	// from the embedded set. Runs before the .claude/ generation below
 	// so the agent links resolve into an up-to-date builtin dir. User-authored files
 	// are left untouched — see syncBuiltinResources for the ownership contract.
-	if _, err := syncBuiltinResources(root); err != nil {
+	if _, err := syncWorkspaceResources(root); err != nil {
 		return fmt.Errorf("내장 리소스 동기화 실패: %w", err)
 	}
 

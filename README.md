@@ -89,11 +89,18 @@ pylon add-project https://github.com/user/my-api.git
 
 작업을 마치면 Claude Code에서 `/pl:cleanup`을 실행합니다. 결과 확인, 메모리와 도메인 지식 갱신, 머지된 브랜치와 워크트리 정리를 맡습니다. 다른 도구에서는 `.pylon/builtin/commands/pl-cleanup.md`를 읽고 수행하게 합니다.
 
-Codex를 쓸 때는 다음을 지킵니다.
+### Codex에서 사용하기
 
-- 세션은 워크스페이스 루트에서 엽니다. 프로젝트 폴더에서 열면 pylon 매뉴얼이 로드되지 않고, 기본 샌드박스가 루트의 `.pylon/memory/` 쓰기를 막아 `pylon mem store`가 실패합니다.
-- 기본 샌드박스는 네트워크를 막습니다. `pl-cleanup`의 `git fetch`, `gh`, 원격 브랜치 삭제는 승인하거나 네트워크를 허용해야 동작합니다.
-- 루트가 git 저장소가 아니면 `codex exec`에 `--skip-git-repo-check`가 필요합니다.
+- `pylon status --json`의 `root`에서 Codex를 시작하세요. 예를 들어 `codex -C /path/to/workspace`를 실행합니다. 하위 Git 저장소에서 시작하면 Pylon은 상위 루트를 찾아도 Codex는 해당 저장소 밖의 지침과 스킬을 찾지 못할 수 있습니다.
+- 루트의 `AGENTS.override.md`가 `AGENTS.md`보다 우선합니다. Pylon은 override 파일을 수정하지 않습니다. [Codex 지침 탐색 규칙](https://developers.openai.com/codex/guides/agents-md/)
+- Git 저장소 밖에서 `codex exec`를 실행할 때는 `--skip-git-repo-check`를 사용할 수 있습니다. 네트워크와 메모리 쓰기 가능 여부는 현재 권한 설정에 따릅니다.
+
+**선택 사항**으로 `.pylon/config.yml`에서 `codex_skills: true`를 설정하고 `pylon doctor`를 실행한 뒤 새 세션을 열면 다음 두 [Codex 스킬](https://developers.openai.com/codex/skills/)을 직접 호출할 수 있습니다.
+
+- `$pl-cleanup`으로 현재 세션을 정리합니다. 머지가 확인된 로컬·원격 브랜치와 워크트리가 삭제될 수 있습니다.
+- `$pl-add-project https://github.com/user/my-api.git`으로 프로젝트를 추가합니다.
+
+기본값은 `false`입니다. 두 스킬은 명시적으로 호출하도록 설정됩니다. `.agents/skills/`에 생성되는 두 상대 링크는 이 워크스페이스의 내장 파일을 가리킵니다. 동명 항목이 있거나 `.agents` 또는 `.agents/skills` 자체가 심링크이면 연결을 건너뜁니다. 설정을 끄고 `pylon doctor`를 다시 실행하면 해당 링크를 제거합니다. Git으로 관리하는 루트에서 이 링크를 커밋하면 다른 체크아웃도 대상 파일을 만들기 위해 같은 설정으로 `pylon doctor`를 실행해야 합니다. 개인 스킬은 Codex가 읽는 `.agents/skills/<이름>/SKILL.md`에 직접 둘 수 있습니다.
 
 ## 명령어
 

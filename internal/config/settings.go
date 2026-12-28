@@ -13,6 +13,7 @@ import (
 // Settings holds the keys pylon reads from the workspace .pylon/config.yml. Every
 // other key in the file is ignored.
 type Settings struct {
+	CodexSkills bool `yaml:"codex_skills"`
 	// AutoReview adds the "review your own PR" section to the root AGENTS.md block.
 	AutoReview bool `yaml:"auto_review"`
 }
