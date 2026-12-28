@@ -81,7 +81,8 @@ func managedCodexSkills(root string) []string {
 			paths = append(paths, path)
 			continue
 		}
-		if !entry.IsDir() || !strings.HasPrefix(name, "pl-") {
+		// Older releases also generated pointers for unprefixed user commands.
+		if !entry.IsDir() {
 			continue
 		}
 		file := filepath.Join(path, "SKILL.md")

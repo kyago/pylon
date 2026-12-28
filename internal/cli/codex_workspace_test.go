@@ -25,7 +25,8 @@ func TestPruneCodexSkills_RemovesOnlyGenerated(t *testing.T) {
 		}
 	}
 	write("pl-pipeline", "---\nname: pl-pipeline\n---\n"+codexSkillMarker+"\n")
-	write("my-skill", "---\nname: my-skill\n---\nmine\n")
+	write("deploy", "---\nname: deploy\n---\n"+codexSkillMarker+"\n")
+	write("my-skill", "---\nname: my-skill\n---\nmine\n"+codexSkillMarker+"\n")
 
 	if err := syncCodexSkills(root, false); err != nil {
 		t.Fatal(err)
@@ -33,6 +34,9 @@ func TestPruneCodexSkills_RemovesOnlyGenerated(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(skills, "pl-pipeline")); !os.IsNotExist(err) {
 		t.Errorf("generated skill survived: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(skills, "deploy")); !os.IsNotExist(err) {
+		t.Errorf("legacy deploy survived: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(skills, "my-skill", "SKILL.md"))
 	if err != nil || !strings.Contains(string(got), "mine") {
@@ -105,7 +109,7 @@ func TestCodexSharedSkillsUntouched(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(old), 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(old, []byte("---\nname: pl-old\n---\n"+codexSkillMarker+"\n"), 0644); err != nil {
+		if err := os.WriteFile(old, []byte("---\nname: deploy\n---\n"+codexSkillMarker+"\n"), 0644); err != nil {
 			t.Fatal(err)
 		}
 		if err := syncCodexSkills(root, true); err != nil {
@@ -129,12 +133,12 @@ func TestCodexUninstallRechecksAndPreservesUserAssets(t *testing.T) {
 	if err := syncCodexSkills(root, true); err != nil {
 		t.Fatal(err)
 	}
-	legacy := filepath.Join(dir, "pl-old")
+	legacy := filepath.Join(dir, "deploy")
 	if err := os.MkdirAll(legacy, 0755); err != nil {
 		t.Fatal(err)
 	}
 	old := filepath.Join(legacy, "SKILL.md")
-	if err := os.WriteFile(old, []byte("---\nname: pl-old\n---\n"+codexSkillMarker+"\n"), 0644); err != nil {
+	if err := os.WriteFile(old, []byte("---\nname: deploy\n---\n"+codexSkillMarker+"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := buildUninstallPlan(root, false, false)
@@ -197,5 +201,113 @@ func TestCodexInvalidSettingLeavesWorkspaceUntouched(t *testing.T) {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			t.Fatalf("unexpected change to %s", path)
 		}
+	}
+}
+
+func TestCodexBuiltinHardlink(t *testing.T) {
+	root := newTestWorkspace(t)
+	if _, err := syncBuiltinFiles(root, true); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(layout.BuiltinResourceDir(root, "codex"), "pl-cleanup")
+	for _, rel := range []string{"SKILL.md", filepath.Join("agents", "openai.yaml")} {
+		t.Run(rel, func(t *testing.T) {
+			target := filepath.Join(dir, rel)
+			original, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			user := filepath.Join(root, "user-"+filepath.Base(rel))
+			data := original
+			if rel == "SKILL.md" {
+				data = []byte("user content")
+			}
+			if err := os.WriteFile(user, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(target); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Link(user, target); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := syncBuiltinFiles(root, true); err != nil {
+				t.Fatal(err)
+			}
+			for path, want := range map[string][]byte{user: data, target: original} {
+				if got, err := os.ReadFile(path); err != nil || string(got) != string(want) {
+					t.Errorf("wrong contents: %s, %v", path, err)
+				}
+			}
+			if info, err := os.Stat(user); err != nil || info.Mode().Perm() != 0600 {
+				t.Error("user permissions changed")
+			}
+			if info, err := os.Stat(target); err != nil || info.Mode().Perm() != 0644 {
+				t.Error("target permissions not repaired")
+			}
+		})
+	}
+}
+
+func TestCodexPolicyCaseDrift(t *testing.T) {
+	root := newTestWorkspace(t)
+	if _, err := syncBuiltinFiles(root, true); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(layout.BuiltinResourceDir(root, "codex"), "pl-cleanup", "agents")
+	policy := filepath.Join(dir, "openai.yaml")
+	if err := os.Rename(policy, filepath.Join(dir, "OPENAI.YAML")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := syncBuiltinFiles(root, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(policy); err != nil || string(got) != "policy:\n  allow_implicit_invocation: false\n" {
+		t.Fatalf("policy missing: %v", err)
+	}
+	if changed, err := syncBuiltinFiles(root, true); err != nil || changed {
+		t.Fatalf("not stable: %v, %v", changed, err)
+	}
+}
+
+func TestProjectChangesRejectInvalidCodexSetting(t *testing.T) {
+	root := newTestWorkspace(t)
+	cfg := filepath.Join(layout.PylonDir(root), "config.yml")
+	if err := os.WriteFile(cfg, []byte("auto_review: true\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ensureRootAgentFiles(root, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(layout.RootAgentsPath(root))
+	if err != nil || !strings.Contains(string(before), "## PR 자체 리뷰") {
+		t.Fatal("missing review section")
+	}
+	if err := os.WriteFile(cfg, []byte("auto_review: true\ncodex_skills: maybe\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(root, "service")
+	if err := os.Mkdir(child, 0755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := newAddProjectCmd()
+	cmd.SetArgs([]string{"service", "--skip-clone"})
+	if err := cmd.Execute(); err == nil {
+		t.Error("unexpected add")
+	}
+	if _, err := os.Stat(layout.PylonDir(child)); !os.IsNotExist(err) {
+		t.Error("created project files")
+	}
+	if err := os.MkdirAll(layout.PylonDir(child), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := runDeleteProject("service", false, true); err == nil {
+		t.Error("unexpected delete")
+	}
+	if _, err := os.Stat(layout.PylonDir(child)); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(layout.RootAgentsPath(root)); err != nil || string(before) != string(after) {
+		t.Error("changed AGENTS.md")
 	}
 }

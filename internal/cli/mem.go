@@ -214,7 +214,7 @@ func pruneLegacyHookMemory(root string) {
 }
 
 // refreshWorkspaceAfterUpgrade brings a workspace up to date, which also removes the old hook.
-// 내장 리소스가 임베드와 같으면 아무것도 쓰지 않는다. 세션 시작을 막지 않도록 실패는 stderr
+// 내장 리소스가 최신이고 옛 훅이 없으면 갱신을 건너뛴다. 세션 시작을 막지 않도록 실패는 stderr
 // 경고로 끝내고, stdout은 세션 컨텍스트이므로 쓰지 않는다.
 func refreshWorkspaceAfterUpgrade(root string) {
 	changed, err := syncWorkspaceResources(root)
@@ -222,7 +222,7 @@ func refreshWorkspaceAfterUpgrade(root string) {
 		fmt.Fprintf(os.Stderr, "경고: 내장 리소스 갱신 실패: %v\n", err)
 		return
 	}
-	if !changed {
+	if !changed && !hasPylonHooks(layout.ClaudeDir(root)) {
 		return
 	}
 	projects, err := config.DiscoverProjects(root)

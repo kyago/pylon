@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/kyago/pylon/internal/config"
+	"github.com/kyago/pylon/internal/fsutil"
 	"github.com/kyago/pylon/internal/layout"
 	"github.com/spf13/cobra"
 )
@@ -486,27 +487,9 @@ func syncBuiltinFiles(root string, codexSkills bool) (bool, error) {
 	want := make(map[string]bool, len(files))
 	for _, f := range files {
 		want[f.rel] = true
-		target := filepath.Join(builtinDir, filepath.FromSlash(f.rel))
-		perm := os.FileMode(0o644)
-		if strings.HasSuffix(f.rel, ".sh") {
-			perm = 0o755
-		}
-		if current, err := os.ReadFile(target); err != nil || !bytes.Equal(current, f.content) {
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return changed, err
-			}
-			if err := os.WriteFile(target, f.content, perm); err != nil {
-				return changed, fmt.Errorf(".pylon/builtin/%s 쓰기 실패: %w", f.rel, err)
-			}
-			changed = true
-		}
-		if info, err := os.Stat(target); err == nil && info.Mode().Perm() != perm {
-			if err := os.Chmod(target, perm); err != nil {
-				return changed, err
-			}
-			changed = true
-		}
 	}
+	// Prune before writing. On case-insensitive volumes a stale OPENAI.YAML
+	// resolves as openai.yaml, but WalkDir reports the original spelling.
 	// 내장 파일이 더는 없는 디렉터리(예: 에이전트를 내장하던 때의 agents/)만 지운다.
 	// 파일이 들어갈 디렉터리는 비어 있어도 두어야 동시 실행의 쓰기가 실패하지 않는다.
 	wantDirs := map[string]bool{".": true}
@@ -533,6 +516,9 @@ func syncBuiltinFiles(root string, codexSkills bool) (bool, error) {
 			}
 			return nil
 		}
+		if wantDirs[filepath.ToSlash(rel)] {
+			return fmt.Errorf("내장 디렉터리 경로에 다른 파일이 있습니다: %s", p)
+		}
 		if want[filepath.ToSlash(rel)] {
 			return nil
 		}
@@ -549,6 +535,25 @@ func syncBuiltinFiles(root string, codexSkills bool) (bool, error) {
 		if os.Remove(staleDirs[i]) == nil {
 			changed = true
 		}
+	}
+
+	for _, f := range files {
+		target := filepath.Join(builtinDir, filepath.FromSlash(f.rel))
+		perm := os.FileMode(0644)
+		if strings.HasSuffix(f.rel, ".sh") {
+			perm = 0755
+		}
+		if info, err := os.Lstat(target); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == perm {
+			if data, err := os.ReadFile(target); err == nil && bytes.Equal(data, f.content) {
+				continue
+			}
+		}
+		// Neither write nor chmod a possibly shared inode. Stage outside
+		// builtin/ so a concurrent cleanup cannot unlink a pending rename.
+		if err := fsutil.WriteFileAtomicFrom(layout.PylonDir(root), target, f.content, perm); err != nil {
+			return changed, fmt.Errorf(".pylon/builtin/%s 쓰기 실패: %w", f.rel, err)
+		}
+		changed = true
 	}
 	return changed, nil
 }

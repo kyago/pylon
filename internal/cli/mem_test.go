@@ -218,3 +218,39 @@ func TestMemInject_DoesNotCreateClaudeDir(t *testing.T) {
 		t.Errorf("내장 리소스가 갱신되지 않았다: %v", err)
 	}
 }
+
+func TestMemInjectRetriesCodexLinkFailure(t *testing.T) {
+	root := staleClaudeWorkspace(t)
+	if err := os.WriteFile(filepath.Join(layout.PylonDir(root), "config.yml"), []byte("codex_skills: true\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	dir := layout.CodexSkillsDir(root)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0755)
+	if err := os.WriteFile(filepath.Join(dir, "probe"), nil, 0600); err == nil {
+		t.Skip("read-only directory writable")
+	}
+	if got := runMemInjectIn(t, root); got != "" {
+		t.Fatalf("unexpected stdout: %q", got)
+	}
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got := runMemInjectIn(t, root); got != "" {
+		t.Fatalf("unexpected stdout: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pl-cleanup", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(layout.RootAgentsPath(root)); err != nil || !strings.Contains(string(data), "## 필요할 때 찾기") {
+		t.Error("manual not refreshed")
+	}
+	if data, err := os.ReadFile(filepath.Join(layout.ClaudeDir(root), "settings.json")); err != nil || strings.Contains(string(data), "pylon mem inject") {
+		t.Errorf("legacy hook not cleaned: %v", err)
+	}
+}

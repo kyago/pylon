@@ -38,7 +38,7 @@ func runAddProject(cmd *cobra.Command, args []string) error {
 	repoURL := args[0]
 
 	// Find workspace root
-	root, err := resolveRoot()
+	root, err := projectChangeRoot()
 	if err != nil {
 		return err
 	}

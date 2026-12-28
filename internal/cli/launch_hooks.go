@@ -18,6 +18,17 @@ func isPylonHookCommand(command string) bool {
 // group and every other setting stay. A missing file is fine; an unreadable one is left
 // as it is and reported.
 func removePylonHooks(claudeDir string) (bool, error) {
+	return pylonHooks(claudeDir, true)
+}
+
+// A surviving legacy hook is a retry signal even if the previous attempt
+// synchronized every builtin before failing to link the Codex skills.
+func hasPylonHooks(claudeDir string) bool {
+	found, _ := pylonHooks(claudeDir, false)
+	return found
+}
+
+func pylonHooks(claudeDir string, remove bool) (bool, error) {
 	settingsPath := filepath.Join(claudeDir, "settings.json")
 	data, err := os.ReadFile(settingsPath)
 	if os.IsNotExist(err) {
@@ -53,6 +64,9 @@ func removePylonHooks(claudeDir string) (bool, error) {
 				command, _ := item.(map[string]any)
 				text, _ := command["command"].(string)
 				if isPylonHookCommand(text) {
+					if !remove {
+						return true, nil
+					}
 					removed = true
 					continue
 				}

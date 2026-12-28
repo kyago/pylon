@@ -68,10 +68,16 @@ func AcquireFileLock(path string, timeout time.Duration) (func(), error) {
 
 // WriteFileAtomic writes data via a temp file + rename in the target directory.
 func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+	return WriteFileAtomicFrom(filepath.Dir(path), path, data, mode)
+}
+
+// WriteFileAtomicFrom stages the replacement outside a concurrently pruned
+// tree. The temporary directory must be on the target filesystem.
+func WriteFileAtomicFrom(tempDir, path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".tmp-")
+	temp, err := os.CreateTemp(tempDir, ".tmp-")
 	if err != nil {
 		return err
 	}
