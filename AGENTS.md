@@ -6,7 +6,7 @@ when working on code in this repository.
 ## What this repo is
 
 This repository is the **source of the `pylon` binary**, not a pylon workspace. `pylon` is a small Go CLI that sets
-up a workspace root over several repositories: the root `AGENTS.md`, the project list, two slash commands, and a
+up a workspace root over several repositories: the root `AGENTS.md`, the project list, three slash commands, and a
 simple markdown memory. It does not start sessions or run anything: the user opens Claude Code, Codex
 or Paseo in the workspace, and the session reads `AGENTS.md`. Nothing is injected; the manual tells the session where
 to look when it needs something. Go never calls an LLM.
@@ -55,8 +55,8 @@ list themselves.
 
 ### Embedded resources are the source of truth
 
-`//go:embed` from `internal/cli/`: `commands/*.md` (`/pl:cleanup`, `/pl:add-project`) and `reference/*.md` (the
-manual). Edit these, not any `.pylon/builtin/` copy. Pylon ships no agents: the manual points sessions at the host
+`//go:embed` from `internal/cli/`: `commands/*.md` (`/pl:cleanup`, `/pl:add-project`, `/pl:project-list`) and
+`reference/*.md` (the manual). Edit these, not any `.pylon/builtin/` copy. Pylon ships no agents: the manual points sessions at the host
 tool's own agents and review features, and `.pylon/agents/` holds the user's, linked into `.claude/agents/`. User skills
 (`.pylon/skills/<name>/SKILL.md`) are linked into `.claude/skills/` the same way; only links pointing into
 `.pylon/skills/` are ever replaced or pruned there, and a `.claude/skills` that is itself a symlink is left alone.

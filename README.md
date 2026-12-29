@@ -95,12 +95,13 @@ pylon add-project https://github.com/user/my-api.git
 - 루트의 `AGENTS.override.md`가 `AGENTS.md`보다 우선합니다. Pylon은 override 파일을 수정하지 않습니다. [Codex 지침 탐색 규칙](https://developers.openai.com/codex/guides/agents-md/)
 - Git 저장소 밖에서 `codex exec`를 실행할 때는 `--skip-git-repo-check`를 사용할 수 있습니다. 네트워크와 메모리 쓰기 가능 여부는 현재 권한 설정에 따릅니다.
 
-**선택 사항**으로 `.pylon/config.yml`에서 `codex_skills: true`를 설정하고 `pylon doctor`를 실행한 뒤 새 세션을 열면 다음 두 [Codex 스킬](https://developers.openai.com/codex/skills/)을 직접 호출할 수 있습니다.
+**선택 사항**으로 `.pylon/config.yml`에서 `codex_skills: true`를 설정하고 `pylon doctor`를 실행한 뒤 새 세션을 열면 다음 세 [Codex 스킬](https://developers.openai.com/codex/skills/)을 직접 호출할 수 있습니다.
 
 - `$pl-cleanup`으로 현재 세션을 정리합니다. 머지가 확인된 로컬·원격 브랜치와 워크트리가 삭제될 수 있습니다.
 - `$pl-add-project https://github.com/user/my-api.git`으로 프로젝트를 추가합니다.
+- `$pl-project-list`로 프로젝트 이름과 경로를 확인합니다.
 
-기본값은 `false`입니다. 두 스킬은 명시적으로 호출하도록 설정됩니다. `.agents/skills/`에 생성되는 두 상대 링크는 이 워크스페이스의 내장 파일을 가리킵니다. 동명 항목이 있거나 `.agents` 또는 `.agents/skills` 자체가 심링크이면 연결을 건너뜁니다. 설정을 끄고 `pylon doctor`를 다시 실행하면 해당 링크를 제거합니다. Git으로 관리하는 루트에서 이 링크를 커밋하면 다른 체크아웃도 대상 파일을 만들기 위해 같은 설정으로 `pylon doctor`를 실행해야 합니다. 개인 스킬은 Codex가 읽는 `.agents/skills/<이름>/SKILL.md`에 직접 둘 수 있습니다.
+기본값은 `false`입니다. 세 스킬은 명시적으로 호출하도록 설정됩니다. `.agents/skills/`에 생성되는 세 상대 링크는 이 워크스페이스의 내장 파일을 가리킵니다. 동명 항목이 있거나 `.agents` 또는 `.agents/skills` 자체가 심링크이면 연결을 건너뜁니다. 설정을 끄고 `pylon doctor`를 다시 실행하면 해당 링크를 제거합니다. Git으로 관리하는 루트에서 이 링크를 커밋하면 다른 체크아웃도 대상 파일을 만들기 위해 같은 설정으로 `pylon doctor`를 실행해야 합니다. 개인 스킬은 Codex가 읽는 `.agents/skills/<이름>/SKILL.md`에 직접 둘 수 있습니다.
 
 ## 명령어
 
@@ -119,7 +120,7 @@ pylon add-project https://github.com/user/my-api.git
 
 `mem`, `delete-project`, `project-list`는 `--json`을 붙이면 JSON으로 출력합니다.
 
-슬래시 커맨드는 `/pl:cleanup`과 `/pl:add-project` 두 개입니다.
+슬래시 커맨드는 `/pl:cleanup`, `/pl:add-project`, `/pl:project-list` 세 개입니다.
 
 ## 메모리
 
@@ -161,7 +162,7 @@ workspace/
 ├── .pylon/
 │   ├── config.yml             # 워크스페이스 표시와 설정 (auto_review)
 │   ├── builtin/               # 내장 리소스 (doctor가 임베드와 동기화)
-│   │   ├── commands/          # pl-cleanup, pl-add-project
+│   │   ├── commands/          # pl-cleanup, pl-add-project, pl-project-list
 │   │   └── reference/         # 운영 매뉴얼 (pylon-usage.md)
 │   ├── agents/                # 사용자 에이전트 (직접 추가)
 │   ├── skills/                # 사용자 스킬 (<이름>/SKILL.md, 직접 추가)

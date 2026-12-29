@@ -35,7 +35,7 @@
 ## 워크플로우 커맨드
 
 Claude Code에서는 `/pl:<이름>`으로 실행합니다. Codex에서 `codex_skills: true`로 등록한 경우 사용자가
-`$pl-cleanup` 또는 `$pl-add-project`로 호출합니다. 스킬이 없으면 워크스페이스 루트의
+`$pl-cleanup`, `$pl-add-project` 또는 `$pl-project-list`로 호출합니다. 스킬이 없으면 워크스페이스 루트의
 `.pylon/builtin/commands/pl-<이름>.md`를 직접 읽고 지시를 수행합니다.
 
 Codex에서 네트워크나 루트 쓰기가 제한되면 현재 권한 정책을 따릅니다. 승인이 가능할 때만 필요한 권한을 요청하고,
@@ -45,6 +45,7 @@ Codex에서 네트워크나 루트 쓰기가 제한되면 현재 권한 정책�
 |--------|------|
 | `pl-cleanup` | 세션 마무리. 결과 확인, 메모리·도메인 지식 갱신, 머지된 브랜치·워크트리 정리 |
 | `pl-add-project` | 프로젝트를 워크스페이스에 clone하여 추가 |
+| `pl-project-list` | 워크스페이스의 프로젝트 이름과 경로 출력 |
 
 ## 위임 판단
 
