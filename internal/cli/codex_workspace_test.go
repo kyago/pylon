@@ -63,7 +63,7 @@ func TestCodexSkillsOptIn(t *testing.T) {
 	}
 	syncSkills(true)
 	syncSkills(true)
-	for _, name := range []string{"pl-cleanup", "pl-add-project"} {
+	for _, name := range []string{"pl-cleanup", "pl-add-project", "pl-project-list"} {
 		path := filepath.Join(dir, name)
 		data, err := os.ReadFile(filepath.Join(path, "SKILL.md"))
 		if err != nil || !strings.HasPrefix(string(data), "---\nname: "+name+"\ndescription:") {

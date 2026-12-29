@@ -15,7 +15,7 @@ const codexSkillMarker = "<!-- pylon-generated-skill -->"
 
 // Only these workflows are intended for direct invocation. In particular,
 // cleanup can delete merged branches and must never be selected implicitly.
-var codexCommands = []string{"pl-cleanup", "pl-add-project"}
+var codexCommands = []string{"pl-cleanup", "pl-add-project", "pl-project-list"}
 
 func codexBuiltinFiles(root string) ([]builtinFile, error) {
 	var files []builtinFile
